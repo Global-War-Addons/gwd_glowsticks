@@ -1,0 +1,87 @@
+-- gwd_glowsticks_common - shared constants, options and the log of the gwd_glowsticks addon.
+--
+-- Kept apart from the entry module so that the lamp binder (gwd_glowsticks_lamp) can read them without requiring the
+-- entry module at load time.
+
+ADDON_ID = "gwd_glowsticks"
+
+-- The glowsticks: devices of the detector slot, class D_FLALIT (CFlashlight of the engine). A section is a glowstick
+-- when its class is D_FLALIT and its name has "glowstick" (variants of other addons count too)
+STICK_SECTIONS = {"device_glowstick", "device_glowstick_orange", "device_glowstick_red", "device_glowstick_blue"}
+DEFAULT_STICK = "device_glowstick"
+-- A thrown / dropped glowstick: a hanging lamp with physics (mod_system_gwd_glowsticks.ltx)
+LAMP_SECTION = "lights_glowstick"
+DEFAULT_LIGHT = "glowstick_definition"
+-- The detector slot in the numbering of item_in_slot / move_to_slot
+DETECTOR_SLOT = 9
+-- Condition at which a glowstick gives no more light (the lowest one the drain leaves; power_critical is above it)
+DEAD_CONDITION = 0.01
+-- The script class of the glowsticks for addons.register_class
+CLASS_ID = "D_FLALIT"
+SCRIPT_CLSID = "gwd_glowstick_s"
+
+-- Options tab: caption is the string ui_mm_<id of the tab> (st_gwd_glowsticks.xml); values live in axr_options.ltx
+OPT_TAB = "gwd_glowsticks"
+OPT_TAB_ORDER = 985
+
+-- Defaults, borders and ids of the options (id of the option = <addon id>_<name>)
+OPT = {
+  throw_func = {default = false}, -- throw with kWPN_FUNC instead of kUSE
+  throw_force = {default = 8, min = 5, max = 20}, -- thousands of force units of the throw
+  loot_pct = {default = 100, min = 0, max = 200}, -- multiplier of the chance of a glowstick on the dead, percent
+  stash_pct = {default = 10, min = 0, max = 50}, -- chance of a glowstick in an opened stash, percent
+  despawn_sec = {default = 120, min = 10, max = 600} -- a dead glowstick on the ground vanishes after this, seconds
+}
+
+function log(fmt, ...)
+  utils.debug("[addon:" .. ADDON_ID .. "] " .. fmt, ...)
+end
+
+function opt(name)
+  local def = OPT[name]
+  local v = addons.options.get(OPT_TAB .. ":" .. ADDON_ID .. "_" .. name)
+  if v == nil then
+    return def.default
+  end
+  return v
+end
+
+local stick_cache = {}
+
+-- Is the section a glowstick
+function is_stick(sec)
+  if not sec or sec == "" then
+    return false
+  end
+  local v = stick_cache[sec]
+  if v == nil then
+    local ini = system_ini()
+    v = ini:section_exist(sec) and ini:r_string_ex(sec, "class") == CLASS_ID and
+      string.find(sec, "glowstick", 1, true) ~= nil
+    stick_cache[sec] = v
+  end
+  return v
+end
+
+-- Condition lost per second of light (power_drain of the section)
+function drain_of(sec)
+  return system_ini():r_float_ex(sec, "power_drain") or 0.001
+end
+
+local critical_cache = {}
+
+-- Condition at or below which the glowstick gives no light: power_critical of the section, as CFlashlight of the engine
+-- reads it (not below DEAD_CONDITION, the floor of the drain)
+function critical_of(sec)
+  local v = critical_cache[sec]
+  if v == nil then
+    v = math.max(DEAD_CONDITION, system_ini():r_float_ex(sec, "power_critical") or 0)
+    critical_cache[sec] = v
+  end
+  return v
+end
+
+-- Does a glowstick of the section with this condition still give light
+function is_lit(sec, cond)
+  return cond > critical_of(sec)
+end

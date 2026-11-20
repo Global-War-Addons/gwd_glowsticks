@@ -1,0 +1,660 @@
+-- gwd_glowsticks_main - entry point of the gwd_glowsticks addon: chemical light sticks. A port of the Glowsticks addon
+-- for Anomaly (script - Lucy, assets - Blackgrowl, the models - Dead Air, the HD model - Briggs, the icons - Cr3pis).
+--
+-- What the player gets:
+--   * four glowsticks (device_glowstick - green, _orange, _red, _blue): devices of the detector slot (class D_FLALIT,
+--     CFlashlight of the engine). The detector key takes a glowstick into the left hand, it lights the way from there
+--     (the light of the engine, fire_bone of its HUD section). The charge is the condition of the item: power_drain of
+--     the section per second while the glowstick is in the hand or lies on the ground;
+--   * a hold of the "use" key (or "weapon function", the option throw_func) for HOLD_MS throws the glowstick in the
+--     hand: the animation anm_throw_stick, near its end a hanging lamp lights_glowstick with physics is spawned at the
+--     eyes and pushed along the view and the item goes at once (so a save in between cannot keep both); then the next
+--     glowstick of the same color (or any other) is put into the slot and drawn;
+--   * a glowstick dropped from the inventory becomes such a lamp too (without the push);
+--   * "use" looking at a burning glowstick on the ground within PICKUP_RADIUS picks it up with its charge;
+--   * a lamp shines while it has charge, then goes out and vanishes after despawn_sec (option) - see lamp_tick;
+--   * glowsticks on the dead (chance by rank, option loot_pct) and in the stashes (option stash_pct), at traders
+--     (DLTX of the trade, techs).
+--
+-- Save: the charge of every lamp (save_state / load_state, key gwd_glowsticks of m_data); the lamps themselves are
+-- objects of the save. The delayed actions run from an own queue (jobs): CreateTimeEvent writes its queue into the save.
+-- Logs: utils.debug, lines start with [addon:gwd_glowsticks].
+
+local common = gwd_glowsticks_common
+local log = common.log
+
+local COMMAND_GIVE = common.ADDON_ID .. "_give"
+
+-- The hold of the throw key, real ms
+local HOLD_MS = 250
+-- The drain of the glowstick in the hand: once a second, real ms
+local DRAIN_MS = 1000
+-- CHUDState::eIdle of the engine: a glowstick is thrown only from it; the throw animation is played in this state too
+-- (the engine does not start the idle animation over it while it runs)
+local HUD_IDLE = 1
+-- The lamp is spawned this long before the end of the throw animation, ms
+local SPAWN_BEFORE_END_MS = 200
+-- The next glowstick is drawn this long after it went into the slot, ms
+local DRAW_DELAY_MS = 300
+-- A just spawned object is waited for online: every RETRY_MS, at most RETRY_MAX times
+local RETRY_MS = 100
+local RETRY_MAX = 30
+-- The push of a dropped (not thrown) glowstick
+local DROP_FORCE = 100
+-- Flags of the lamp packet (CSE_ALifeObjectHangingLamp): physics 1 + R1 4 + R2 8 + point ambient 32; volumetric 64
+local LAMP_FLAGS = 45
+local LAMP_VOLUMETRIC = 64
+local DEFAULT_LAMP_BONE = "light_bone_2"
+-- The addon does not make a lamp when almost all ALife ids are taken
+local MIN_FREE_IDS = 300
+-- Pickup: radius (m) and the box of the screen (UI units, 1024 x 768) the glowstick must be in
+local PICKUP_RADIUS = 2
+local PICK_X0, PICK_X1, PICK_Y0, PICK_Y1 = 350, 750, 250, 500
+-- Slots a weapon may be in for the picked up glowstick to be drawn at once (as for a detector: pistol, knife, bolt)
+local DRAW_WITH_SLOT = {[1] = true, [2] = true, [6] = true}
+
+-- Loot of the dead: the colors by community (the original tables), the chance by rank
+local G, O, R, B = "device_glowstick", "device_glowstick_orange", "device_glowstick_red", "device_glowstick_blue"
+local LOOT = {
+  bandit = {O, G}, dolg = {R}, ecolog = {O, G, R}, freedom = {G}, killer = {B, O, G}, army = {R, O, B},
+  monolith = {B}, greh = {O}, stalker = {B, O, R, G}, zombied = {O, B, R, G}, csky = {B, O, R, G}, isg = {G},
+  renegade = {O, R}
+}
+local RANK_CHANCE = {
+  novice = 0.05, trainee = 0.1, experienced = 0.15, professional = 0.2, veteran = 0.15, expert = 0.15, master = 0.1,
+  legend = 0.1
+}
+local DEFAULT_RANK_CHANCE = 0.1
+
+-- The burning (and the dead, not yet gone) lamps: [lamp id] = {sec = section of the glowstick, cond = charge}. Saved
+local lamps = {}
+-- The delayed actions: {at = time_global(), fn, arg}; fn(arg) returns ms to run again or nil
+local jobs = {}
+-- time_global() of the press of the throw key (0 - not pressed)
+local press_begin = 0
+-- The throw in progress: {id = item id, sec = section}
+local throw = nil
+-- The ids released by the addon: their drop event (the engine rejects the item before it goes) makes no lamp
+local releasing = {}
+local next_drain = 0
+local subscribed = false
+local hook_handles = {}
+
+------------------------------------------------------------------------------------------------------------------------
+-- The queue of the delayed actions
+------------------------------------------------------------------------------------------------------------------------
+
+local function later(ms, fn, arg)
+  jobs[#jobs + 1] = {at = time_global() + ms, fn = fn, arg = arg}
+end
+
+local function run_jobs(now)
+  local i = 1
+  while i <= #jobs do
+    local j = jobs[i]
+    if now >= j.at then
+      local again = j.fn(j.arg)
+      if again then
+        j.at = now + again
+        i = i + 1
+      else
+        table.remove(jobs, i)
+      end
+    else
+      i = i + 1
+    end
+  end
+end
+
+-- An item made by alife():create is online a bit later: its condition is set then
+local function set_condition_later(st)
+  local obj = level.object_by_id(st.id)
+  if not obj then
+    st.tries = st.tries + 1
+    return st.tries < RETRY_MAX and RETRY_MS or nil
+  end
+  obj:set_condition(st.cond)
+  if st.after then
+    st.after(obj)
+  end
+  return nil
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- The lamp of a thrown / dropped glowstick
+------------------------------------------------------------------------------------------------------------------------
+
+-- "R,G,B,A" (0..1) -> ARGB of the lamp packet and its brightness (as the original: 1 + the mean of R, G, B)
+local function light_color(light_sec)
+  local s = system_ini():r_string_ex(light_sec, "color_r2") or "0.0,0.4,0.3,0.8"
+  local c = {}
+  for v in string.gmatch(s, "[^,%s]+") do
+    c[#c + 1] = tonumber(v) or 0
+  end
+  local function byte(x)
+    return math.max(0, math.min(255, math.floor((x or 0) * 255 + 0.5)))
+  end
+  local r, g, b, a = byte(c[1]), byte(c[2]), byte(c[3]), byte(c[4] or 1)
+  return ((a * 256 + r) * 256 + g) * 256 + b, (r + g + b) / 765 + 1
+end
+
+-- The push along the view once the physics shell of the lamp exists
+local function push_lamp(st)
+  local obj = level.object_by_id(st.id)
+  local shell = obj and obj:get_physics_shell()
+  if not shell then
+    st.tries = st.tries + 1
+    return st.tries < RETRY_MAX and RETRY_MS or nil
+  end
+  local dir = device().cam_dir
+  dir:mul(st.force)
+  shell:apply_force(dir.x, dir.y, dir.z)
+  return nil
+end
+
+-- A lamp of the glowstick item (online object) at the eyes (thrown) or the left hand (dropped). Returns its id or nil.
+-- The item itself is not touched here
+local function spawn_lamp(item, thrown)
+  local actor = db.actor
+  local sim = alife()
+  if not (actor and sim) then
+    return nil
+  end
+  if not sim:has_enough_ids(MIN_FREE_IDS) then
+    log("no free ALife ids - the glowstick gives no lamp")
+    return nil
+  end
+  local sec = item:section()
+  local pos = actor:bone_position(thrown and "eye_left" or "bip01_l_hand")
+  pos.y = pos.y + 0.1
+  local se = sim:create(common.LAMP_SECTION, pos, actor:level_vertex_id(), actor:game_vertex_id())
+  if not se then
+    return nil
+  end
+  local data = stpk_utils.get_lamp_data(se)
+  if not data then
+    alife_release(se)
+    return nil
+  end
+  -- a stick tumbling in the air: any rotation
+  se.angle = vector():set(math.random() * 6.28, math.random() * 6.28, math.random() * 6.28)
+
+  local ini = system_ini()
+  local light = ini:r_string_ex(sec, "light_section") or common.DEFAULT_LIGHT
+  local bone = ini:r_string_ex(sec, "gs_lamp_bone") or DEFAULT_LAMP_BONE
+  local cond = item:condition()
+  local color, brightness = light_color(light)
+  data.visual_name = ini:r_string_ex(sec, "gs_lamp_visual") or ini:r_string_ex(sec, "visual")
+  data.light_flags = LAMP_FLAGS
+  if ini:r_bool_ex(light, "volumetric", false) then
+    data.light_flags = data.light_flags + LAMP_VOLUMETRIC
+    data.volumetric_quality = ini:r_float_ex(light, "volumetric_quality") or 0.5
+    data.volumetric_intensity = ini:r_float_ex(light, "volumetric_intensity") or 0.5
+    data.volumetric_distance = ini:r_float_ex(light, "volumetric_distance") or 0.5
+  end
+  data.main_color = color
+  data.main_brightness = common.is_lit(sec, cond) and brightness or 0
+  local anim = ini:r_string_ex(light, "color_animator")
+  data.main_color_animator = (anim and anim ~= "empty") and anim or ""
+  -- the bones must exist in the model: the engine reads them without a check (CHangingLamp)
+  data.main_bone = bone
+  data.ambient_bone = bone
+  data.lamp_fixed_bones = ""
+  data.main_range = ini:r_float_ex(light, "range_r2") or 12
+  stpk_utils.set_lamp_data(data, se)
+
+  lamps[se.id] = {sec = sec, cond = cond}
+  later(0, push_lamp, {id = se.id, force = thrown and common.opt("throw_force") * 1000 or DROP_FORCE, tries = 0})
+  return se.id
+end
+
+-- The mark of a released id goes after a while: ALife gives the id to a new object later
+local function forget_release(id)
+  releasing[id] = nil
+  return nil
+end
+
+local function release_id(id)
+  local se = alife_object(id)
+  if se then
+    releasing[id] = true
+    later(2000, forget_release, id)
+    alife_release(se)
+  end
+end
+
+-- Called by the lamp binder (gwd_glowsticks_lamp) at the first update of a lamp
+function lamp_first_update(binder)
+  local obj = binder.object
+  local rec = lamps[obj:id()]
+  local lamp = obj:get_hanging_lamp()
+  if not lamp then
+    return
+  end
+  binder.last_tick = time_global()
+  if rec and common.is_lit(rec.sec, rec.cond) then
+    lamp:turn_on()
+    obj:set_tip_text("inventory_item_use")
+  else
+    lamp:turn_off()
+    obj:set_tip_text_default()
+    binder.despawn_at = time_global() + common.opt("despawn_sec") * 1000
+  end
+end
+
+-- Called by the lamp binder once a second: the charge goes down, a dead (or broken by a hit) lamp goes out and vanishes
+-- after despawn_sec
+function lamp_tick(binder, now)
+  local obj = binder.object
+  local id = obj:id()
+  local rec = lamps[id]
+  local lamp = obj:get_hanging_lamp()
+  if not lamp then
+    return
+  end
+  -- the binder of a far object is updated less often: the drain goes by the real time passed
+  local dt = (now - (binder.last_tick or now)) / 1000
+  binder.last_tick = now
+  if rec and common.is_lit(rec.sec, rec.cond) then
+    rec.cond = math.max(common.DEAD_CONDITION, rec.cond - common.drain_of(rec.sec) * dt)
+    if common.is_lit(rec.sec, rec.cond) and lamp:is_on() then
+      return
+    end
+    rec.cond = common.DEAD_CONDITION
+    lamp:turn_off()
+    obj:set_tip_text_default()
+    binder.despawn_at = now + common.opt("despawn_sec") * 1000
+    return
+  end
+  if lamp:is_on() then
+    lamp:turn_off()
+    obj:set_tip_text_default()
+  end
+  if not binder.despawn_at then
+    binder.despawn_at = now + common.opt("despawn_sec") * 1000
+  end
+  if now >= binder.despawn_at then
+    lamps[id] = nil
+    release_id(id)
+  end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- The glowstick in the hand: drain, throw, the next one
+------------------------------------------------------------------------------------------------------------------------
+
+local function show_stick()
+  local actor = db.actor
+  if actor then
+    actor:show_detector(false)
+  end
+  return nil
+end
+
+-- The next glowstick of the section (or any glowstick) goes into the empty detector slot and is drawn
+local function equip_next(sec)
+  local actor = db.actor
+  if not actor or actor:item_in_slot(common.DETECTOR_SLOT) then
+    return nil
+  end
+  local same, other
+  actor:iterate_inventory(function(owner, item)
+    if item and common.is_stick(item:section()) and common.is_lit(item:section(), item:condition()) then
+      if item:section() == sec then
+        same = item
+        return true
+      end
+      other = other or item
+    end
+  end, actor)
+  local nxt = same or other
+  if nxt and actor:move_to_slot(nxt, common.DETECTOR_SLOT) then
+    later(DRAW_DELAY_MS, show_stick)
+  end
+  return nil
+end
+
+-- Near the end of the swing: the lamp leaves the hand and the item goes. Nothing happens when the throw was interrupted
+-- (the glowstick hidden, out of the slot, the player busy): the item stays
+local function throw_spawn(id)
+  local t = throw
+  throw = nil
+  local actor = db.actor
+  if not (t and t.id == id and actor) then
+    return nil
+  end
+  local det = actor:active_detector()
+  local item = level.object_by_id(id)
+  if not (det and det:id() == id and det:get_state() == HUD_IDLE and item) then
+    return nil
+  end
+  if spawn_lamp(item, true) then
+    release_id(id)
+    later(SPAWN_BEFORE_END_MS + DRAW_DELAY_MS, equip_next, t.sec)
+  end
+  return nil
+end
+
+local function start_throw(det)
+  press_begin = 0
+  local tm = det:play_hud_motion("anm_throw_stick", true, HUD_IDLE)
+  if not tm or tm <= 0 then
+    return
+  end
+  local id = det:id()
+  throw = {id = id, sec = det:section()}
+  later(math.max(0, tm - SPAWN_BEFORE_END_MS), throw_spawn, id)
+end
+
+local function throw_bind()
+  return common.opt("throw_func") and key_bindings.kWPN_FUNC or key_bindings.kUSE
+end
+
+-- actor_on_update: the queue, the hold of the throw key, the drain of the glowstick in the hand
+local function on_update()
+  local actor = db.actor
+  if not actor then
+    return
+  end
+  local now = time_global()
+  if #jobs > 0 then
+    run_jobs(now)
+  end
+
+  if press_begin > 0 then
+    local det = actor:active_detector()
+    if throw or not det or not common.is_stick(det:section()) or det:get_state() ~= HUD_IDLE or
+      level.main_input_receiver() then
+      press_begin = 0
+    elseif now >= press_begin + HOLD_MS then
+      start_throw(det)
+    end
+  end
+
+  if now >= next_drain then
+    next_drain = now + DRAIN_MS
+    local det = actor:active_detector()
+    if det and common.is_stick(det:section()) then
+      local c = det:condition()
+      if c > common.DEAD_CONDITION then
+        det:set_condition(math.max(common.DEAD_CONDITION, c - common.drain_of(det:section())))
+      end
+    end
+  end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Pickup and drop
+------------------------------------------------------------------------------------------------------------------------
+
+-- The picked up glowstick: its charge, and it is drawn when the slot was empty and the weapon allows it
+local function after_pickup(item)
+  local actor = db.actor
+  local in_slot = actor and actor:item_in_slot(common.DETECTOR_SLOT)
+  if not (in_slot and in_slot:id() == item:id()) then
+    return
+  end
+  local active = actor:active_item()
+  if active == nil or DRAW_WITH_SLOT[actor:active_slot()] then
+    later(DRAW_DELAY_MS, show_stick)
+  end
+end
+
+-- "use" at a burning glowstick near the player, in the middle of the screen. Returns true when one was picked up
+local function try_pickup()
+  local actor = db.actor
+  local sim = alife()
+  if not (actor and sim) or level.main_input_receiver() then
+    return false
+  end
+  for _, obj in ipairs(level.objects_in_radius(actor:position(), PICKUP_RADIUS, -1)) do
+    local rec = obj:section() == common.LAMP_SECTION and lamps[obj:id()]
+    local lamp = rec and obj:get_hanging_lamp()
+    if lamp and lamp:is_on() then
+      local p = game.world2ui(obj:position())
+      if p.x >= PICK_X0 and p.x <= PICK_X1 and p.y >= PICK_Y0 and p.y <= PICK_Y1 then
+        local lamp_id = obj:id()
+        lamps[lamp_id] = nil
+        release_id(lamp_id)
+        -- id_parent = the actor: the item appears in the inventory (in the empty detector slot - default_to_ruck)
+        local se = sim:create(rec.sec, actor:position(), actor:level_vertex_id(), actor:game_vertex_id(), actor:id())
+        if se then
+          later(0, set_condition_later, {id = se.id, cond = rec.cond, tries = 0, after = after_pickup})
+        end
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- A glowstick dropped from the inventory lies on the ground: it becomes a lamp
+local function drop_to_lamp(id)
+  local obj = level.object_by_id(id)
+  if releasing[id] or not obj or obj:parent() or not alife_object(id) then
+    return nil
+  end
+  if spawn_lamp(obj, false) then
+    release_id(id)
+  end
+  return nil
+end
+
+-- actor_on_item_drop (item)
+local function on_item_drop(item)
+  if not (item and common.is_stick(item:section())) then
+    return
+  end
+  if releasing[item:id()] or (throw and throw.id == item:id()) then
+    return
+  end
+  later(10, drop_to_lamp, item:id())
+end
+
+-- on_key_press (dik)
+local function on_key_press(dik)
+  local bind = dik_to_bind(dik)
+  if bind == key_bindings.kUSE and try_pickup() then
+    press_begin = 0
+    return
+  end
+  if bind == throw_bind() then
+    press_begin = time_global()
+  end
+end
+
+-- on_key_release (dik)
+local function on_key_release(dik)
+  if dik_to_bind(dik) == throw_bind() then
+    press_begin = 0
+  end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Loot: the dead, the stashes
+------------------------------------------------------------------------------------------------------------------------
+
+local function rank_name(npc)
+  if ranks and ranks.get_obj_rank_name then
+    return ranks.get_obj_rank_name(npc)
+  end
+  return nil
+end
+
+-- npc_on_death_callback (npc, who)
+local function on_npc_death(npc, who)
+  local pct = common.opt("loot_pct")
+  local sim = alife()
+  if not (npc and sim) or pct <= 0 then
+    return
+  end
+  local chance = (RANK_CHANCE[rank_name(npc)] or DEFAULT_RANK_CHANCE) * pct / 100
+  if math.random() >= chance then
+    return
+  end
+  local list = LOOT[npc:character_community()] or LOOT.stalker
+  local sec = list[math.random(#list)]
+  local se = sim:create(sec, npc:position(), npc:level_vertex_id(), npc:game_vertex_id(), npc:id())
+  if se then
+    later(0, set_condition_later, {id = se.id, cond = math.random(20, 80) / 100, tries = 0})
+  end
+end
+
+-- Before coc_treasure_manager.try_spawn_treasure (box): a stash opened for the first time may get a glowstick
+local function on_try_spawn_treasure(box)
+  local pct = common.opt("stash_pct")
+  local sim = alife()
+  if not (box and sim) or pct <= 0 then
+    return
+  end
+  local caches = coc_treasure_manager.caches
+  if not (caches and type(caches[box:id()]) == "string") then
+    return
+  end
+  if math.random() * 100 >= pct then
+    return
+  end
+  local list = common.STICK_SECTIONS
+  local se = sim:create(list[math.random(#list)], box:position(), box:level_vertex_id(), box:game_vertex_id(), box:id())
+  if se then
+    later(0, set_condition_later, {id = se.id, cond = math.random(30, 70) / 100, tries = 0})
+  end
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Save
+------------------------------------------------------------------------------------------------------------------------
+
+local function save_state(m_data)
+  local out = {}
+  for id, rec in pairs(lamps) do
+    -- a lamp that is gone (released by something else) is forgotten
+    if alife_object(id) then
+      out[id] = {sec = rec.sec, cond = rec.cond}
+    end
+  end
+  m_data.gwd_glowsticks = {lamps = out}
+end
+
+local function load_state(m_data)
+  lamps = {}
+  local d = m_data.gwd_glowsticks
+  if type(d) == "table" and type(d.lamps) == "table" then
+    for id, rec in pairs(d.lamps) do
+      if type(rec) == "table" and type(rec.sec) == "string" then
+        lamps[id] = {sec = rec.sec, cond = tonumber(rec.cond) or common.DEAD_CONDITION}
+      end
+    end
+  end
+end
+
+-- The level goes (change of the level, exit): the delayed actions refer to its objects
+local function on_net_destroy()
+  jobs = {}
+  throw = nil
+  releasing = {}
+  press_begin = 0
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Test command
+------------------------------------------------------------------------------------------------------------------------
+
+local function give_sticks()
+  local actor = db.actor
+  if not (actor and alife()) then
+    return false
+  end
+  for _, sec in ipairs(common.STICK_SECTIONS) do
+    -- id_parent: the new item appears in the inventory of the player
+    alife():create(sec, actor:position(), actor:level_vertex_id(), actor:game_vertex_id(), actor:id())
+  end
+  return true
+end
+
+------------------------------------------------------------------------------------------------------------------------
+-- Registration
+------------------------------------------------------------------------------------------------------------------------
+
+-- The class of the glowsticks. Only here: the engine builds the class table right after on_register_classes of all the
+-- addons, from on_load it is too late. CFlashlight - the luabind name of the D_FLALIT client class of the engine
+function on_register_classes(ctx)
+  addons.register_class({
+    client = "CFlashlight",
+    server = "se_item.se_detector",
+    clsid = common.CLASS_ID,
+    script_clsid = common.SCRIPT_CLSID
+  })
+end
+
+-- on_load runs in every Lua state (main menu included): only registrations here, no game yet
+function on_load(ctx)
+  log("on_load: version %s", ctx.version)
+
+  addons.options.register_tab({id = common.OPT_TAB, order = common.OPT_TAB_ORDER})
+  local function id(name)
+    return common.ADDON_ID .. "_" .. name
+  end
+  local O = common.OPT
+  addons.options.register(common.OPT_TAB, {id = id("throw_func"), typ = "check", default = O.throw_func.default})
+  for _, name in ipairs({"throw_force", "loot_pct", "stash_pct", "despawn_sec"}) do
+    addons.options.register(common.OPT_TAB, {
+      id = id(name), typ = "track", default = O[name].default, min = O[name].min, max = O[name].max
+    })
+  end
+
+  -- A console command to get the glowsticks for a test: gwd_glowsticks_give
+  addons.register_command(COMMAND_GIVE, function()
+    if not give_sticks() then
+      log("%s: no game", COMMAND_GIVE)
+    end
+  end, "st_gwd_gs_cmd_give_help")
+end
+
+-- The engine calls it at the start or the load of a game (load_state comes after it)
+function on_game_start()
+  lamps = {}
+  jobs = {}
+  throw = nil
+  releasing = {}
+  press_begin = 0
+  next_drain = 0
+  RegisterScriptCallback("actor_on_update", on_update)
+  RegisterScriptCallback("actor_on_item_drop", on_item_drop)
+  RegisterScriptCallback("on_key_press", on_key_press)
+  RegisterScriptCallback("on_key_release", on_key_release)
+  RegisterScriptCallback("npc_on_death_callback", on_npc_death)
+  RegisterScriptCallback("save_state", save_state)
+  RegisterScriptCallback("load_state", load_state)
+  RegisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+  RegisterScriptCallback("on_level_changing", on_net_destroy)
+  hook_handles[#hook_handles + 1] = addons.hook_before("coc_treasure_manager.try_spawn_treasure",
+    on_try_spawn_treasure, {owner = common.ADDON_ID})
+  subscribed = true
+end
+
+-- End of the Lua state or addon_reload: the callbacks and the hooks go. The lamps stay (they are objects of the game
+-- and of the save); without the addon a lamp keeps its light and its physics, nothing burns it down
+function on_unload(ctx)
+  if subscribed then
+    UnregisterScriptCallback("actor_on_update", on_update)
+    UnregisterScriptCallback("actor_on_item_drop", on_item_drop)
+    UnregisterScriptCallback("on_key_press", on_key_press)
+    UnregisterScriptCallback("on_key_release", on_key_release)
+    UnregisterScriptCallback("npc_on_death_callback", on_npc_death)
+    UnregisterScriptCallback("save_state", save_state)
+    UnregisterScriptCallback("load_state", load_state)
+    UnregisterScriptCallback("actor_on_net_destroy", on_net_destroy)
+    UnregisterScriptCallback("on_level_changing", on_net_destroy)
+    subscribed = false
+  end
+  for _, h in ipairs(hook_handles) do
+    if h then
+      addons.unhook(h)
+    end
+  end
+  hook_handles = {}
+  addons.unregister_command(COMMAND_GIVE)
+  jobs = {}
+  throw = nil
+end

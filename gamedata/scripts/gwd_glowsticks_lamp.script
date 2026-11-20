@@ -1,0 +1,45 @@
+-- gwd_glowsticks_lamp - the binder of a thrown / dropped glowstick (the hanging lamp lights_glowstick, key script_binding
+-- of its section). The logic lives in gwd_glowsticks_main (lamp_first_update / lamp_tick): the binder only calls it.
+-- Once a second: a burning glowstick loses power_drain of its section, a dead one goes out and vanishes after the time
+-- of the option despawn_sec. The lamp has no state of its own in the save: the addon keeps the charge (save_state).
+
+function init(obj)
+  obj:bind_object(lamp_binder(obj))
+end
+
+class "lamp_binder"(object_binder)
+
+function lamp_binder:__init(obj)
+  super(obj)
+  self.first_update = true
+  self.next_update = 0
+  self.despawn_at = nil
+end
+
+function lamp_binder:update(delta)
+  object_binder.update(self, delta)
+  local now = time_global()
+  if self.first_update then
+    self.first_update = false
+    gwd_glowsticks_main.lamp_first_update(self)
+    self.next_update = now + 1000
+    return
+  end
+  if now < self.next_update then
+    return
+  end
+  self.next_update = now + 1000
+  gwd_glowsticks_main.lamp_tick(self, now)
+end
+
+function lamp_binder:net_save_relevant()
+  return true
+end
+
+function lamp_binder:save(packet)
+  object_binder.save(self, packet)
+end
+
+function lamp_binder:load(reader)
+  object_binder.load(self, reader)
+end

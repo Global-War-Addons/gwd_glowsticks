@@ -1,0 +1,213 @@
+; DLTX-патч дерева system.ltx аддона gwd_glowsticks: химсветы (порт аддона Glowsticks для Anomaly, Lucy и Blackgrowl;
+; модели Dead Air, HD-модель Briggs, иконки Cr3pis - см. README, «Авторы»).
+; Правила патчей - wiki/doc/addons/patches.md («DLTX: патчи ltx»). UTF-8 без BOM. Комментарий - от ";" до конца строки.
+;
+; Химсвет - устройство слота детектора (класс D_FLALIT, клиент CFlashlight движка, сервер se_item.se_detector; класс
+; регистрирует gwd_glowsticks_main.on_register_classes). Берётся в левую руку клавишей детектора, светит из руки, пока
+; у него есть заряд (состояние предмета выше power_critical). Заряд тратится скриптом: power_drain за секунду, пока
+; химсвет в руке или лежит на земле. Бросок - удержание клавиши «Использовать» (или «Функция оружия», опция).
+; Брошенный химсвет - висячая лампа lights_glowstick (SO_HLAMP) с физикой и светом нужного цвета.
+;
+; Ключи света (секции glowstick_definition*): color / color_r2 (R,G,B,A; 1 = 255), range / range_r2 (м), type
+; (1 - точечный), omni_* - слабый свет вокруг руки, glow_* - ореол, volumetric* - объёмный свет. hud_mode - нет.
+
+[device_glowstick]:identity_immunities
+GroupControlSection   = spawn_group
+$spawn                = "devices\device_glowstick"
+class                 = D_FLALIT
+cform                 = skeleton
+visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow
+inv_icon              = ui_icon_equipment\items\device_glowstick
+hud                   = device_glowstick_hud
+slot                  = 8
+animation_slot        = 7
+default_to_ruck       = false
+use_condition         = true
+inv_name              = st_device_glowstick
+inv_name_short        = st_device_glowstick
+description           = st_device_glowstick_descr
+inv_weight            = 0.084
+cost                  = 1800
+inv_grid_width        = 1
+inv_grid_height       = 1
+inv_grid_x            = 0
+inv_grid_y            = 0
+snd_draw              = device\glowstick_draw
+snd_holster           = device\glowstick_holster
+light_section         = glowstick_definition
+power_critical        = 0.012
+power_drain           = 0.00083 ; за секунду: ~20 минут света
+gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow
+gs_lamp_bone          = light_bone_2
+
+[device_glowstick_orange]:device_glowstick
+visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow_orange
+inv_icon              = ui_icon_equipment\items\device_glowstick_orange
+hud                   = device_glowstick_hud_orange
+light_section         = glowstick_definition_orange
+inv_name              = st_device_glowstick_orange
+inv_name_short        = st_device_glowstick_orange
+description           = st_device_glowstick_orange_descr
+cost                  = 2000
+power_drain           = 0.00033 ; ~50 минут
+gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow_orange
+
+[device_glowstick_red]:device_glowstick
+visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow_red
+inv_icon              = ui_icon_equipment\items\device_glowstick_red
+hud                   = device_glowstick_hud_red
+light_section         = glowstick_definition_red
+inv_name              = st_device_glowstick_red
+inv_name_short        = st_device_glowstick_red
+description           = st_device_glowstick_red_descr
+cost                  = 2400
+power_drain           = 0.000277 ; ~60 минут
+gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow_red
+
+[device_glowstick_blue]:device_glowstick
+visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow_blue
+inv_icon              = ui_icon_equipment\items\device_glowstick_blue
+hud                   = device_glowstick_hud_blue
+light_section         = glowstick_definition_blue
+inv_name              = st_device_glowstick_blue
+inv_name_short        = st_device_glowstick_blue
+description           = st_device_glowstick_blue_descr
+cost                  = 1600
+power_drain           = 0.00055 ; ~30 минут
+gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow_blue
+
+; ---------------------------------------------------------------------------------------------------------------
+; HUD: левая рука (attach_place_idx = 1, как у детекторов). Анимации рук - glowstick_* из
+; meshes\globalwar_weapons\wpn_hand_animations\dev_hand_glowstick_hud_animation.omf (движок GW подгружает все omf этой
+; папки к моделям рук), анимации предмета - dev_detector_1_hud_animation.omf. Варианты _fast / _quick / zoom_hide_fast
+; нужны, потому что движок зовёт их сам (CCustomDetector::GetToggleAnmName); без них показ не завершился бы.
+; fire_bone - кость, из которой светит химсвет в руке (кости lid в моделях нет).
+; ---------------------------------------------------------------------------------------------------------------
+[device_glowstick_hud_base]:detector_base_hud
+attach_place_idx      = 1
+item_position         = -0.092,0.032,-0.04
+item_orientation      = 155,14.25,10
+hands_position        = 0.1,-0.19,-0.04
+hands_position_16x9   = 0.1,-0.19,-0.04
+hands_orientation     = 2,2,0
+hands_orientation_16x9 = 2,2,0
+aim_hud_offset_pos    = -0.275, 0.07, -0.05
+aim_hud_offset_pos_16x9 = -0.275, 0.07, -0.05
+aim_hud_offset_rot    = 0.0005, 0.09, -0.015
+aim_hud_offset_rot_16x9 = 0.0005, 0.09, -0.015
+
+[device_glowstick_hud]:device_glowstick_hud_base
+item_visual           = dynamics\devices\dev_glowstick\dev_glowstick_hud
+fire_point            = 0,0,0.05
+fire_point2           = 0,0,0
+fire_bone             = light_bone_1
+fire_bone2            = light_bone_1
+anm_show              = glowstick_draw, draw
+anm_show_fast         = glowstick_draw, draw
+anm_show_quick        = glowstick_draw_fake, draw
+anm_show_fast_quick   = glowstick_draw_fake, draw
+anm_hide              = glowstick_holster, holster
+anm_hide_fast         = glowstick_holster, holster
+anm_hide_quick        = glowstick_holster, holster
+anm_hide_fast_quick   = glowstick_holster, holster
+anm_idle              = glowstick_idle, idle
+anm_idle_moving       = glowstick_move, move
+anm_idle_moving_crouch = glowstick_move, move
+anm_idle_sprint       = glowstick_sprint, sprint
+anm_zoom_show         = glowstick_zoom_draw, draw
+anm_zoom_hide         = glowstick_zoom_holster, holster
+anm_zoom_hide_fast    = glowstick_zoom_holster, holster, 2
+anm_idle_zoom         = glowstick_zoom, idle
+anm_zoom_in           = glowstick_zoom_in, idle
+anm_zoom_out          = glowstick_idle, idle
+anm_throw_start       = glowstick_throw_start, idle
+anm_throw             = glowstick_throw_idle, idle
+anm_throw_end         = glowstick_throw_end, idle
+; бросок самого химсвета (скрипт аддона) и пустая рука после него
+anm_throw_stick       = glowstick_throw, idle
+anm_throw_hide        = glowstick_throw_hide, idle
+; широкий экран: левая рука (attach_place_idx = 1) ищет анимации с суффиксом _16x9
+anm_show_16x9                 = glowstick_draw, draw
+anm_show_fast_16x9            = glowstick_draw, draw
+anm_show_quick_16x9           = glowstick_draw_fake, draw
+anm_show_fast_quick_16x9      = glowstick_draw_fake, draw
+anm_hide_16x9                 = glowstick_holster, holster
+anm_hide_fast_16x9            = glowstick_holster, holster
+anm_hide_quick_16x9           = glowstick_holster, holster
+anm_hide_fast_quick_16x9      = glowstick_holster, holster
+anm_idle_16x9                 = glowstick_idle, idle
+anm_idle_moving_16x9          = glowstick_move, move
+anm_idle_moving_crouch_16x9   = glowstick_move, move
+anm_idle_sprint_16x9          = glowstick_sprint, sprint
+anm_zoom_show_16x9            = glowstick_zoom_draw, draw
+anm_zoom_hide_16x9            = glowstick_zoom_holster, holster
+anm_zoom_hide_fast_16x9       = glowstick_zoom_holster, holster, 2
+anm_idle_zoom_16x9            = glowstick_zoom, idle
+anm_zoom_in_16x9              = glowstick_zoom_in, idle
+anm_zoom_out_16x9             = glowstick_idle, idle
+anm_throw_start_16x9          = glowstick_throw_start, idle
+anm_throw_16x9                = glowstick_throw_idle, idle
+anm_throw_end_16x9            = glowstick_throw_end, idle
+anm_throw_stick_16x9          = glowstick_throw, idle
+anm_throw_hide_16x9           = glowstick_throw_hide, idle
+
+[device_glowstick_hud_orange]:device_glowstick_hud
+item_visual           = dynamics\devices\dev_glowstick\dev_glowstick_hud_orange
+
+[device_glowstick_hud_red]:device_glowstick_hud
+item_visual           = dynamics\devices\dev_glowstick\dev_glowstick_hud_red
+
+[device_glowstick_hud_blue]:device_glowstick_hud
+item_visual           = dynamics\devices\dev_glowstick\dev_glowstick_hud_blue
+
+; ---------------------------------------------------------------------------------------------------------------
+; Свет химсвета (в руке - CFlashlight, на земле - пакет лампы, см. gwd_glowsticks_main)
+; ---------------------------------------------------------------------------------------------------------------
+[glowstick_definition]
+type                  = 1
+range                 = 12
+range_r2              = 12
+color                 = 0.0,0.8,0.6,0.8
+color_r2              = 0.0,0.8,0.6,0.8
+color_animator        = empty
+volumetric            = false
+volumetric_quality    = 0.5
+volumetric_intensity  = 0.10
+volumetric_distance   = 0.25
+omni_type             = 1
+omni_range            = 2
+omni_range_r2         = 0.5
+omni_color            = 0.35,0.3,0.35,0.1
+omni_color_r2         = 0.45,0.4,0.45,0.1
+glow_texture          = glow\empty
+glow_radius           = 0.2
+
+[glowstick_definition_orange]:glowstick_definition
+color                 = 0.8,0.4,0.0,0.8
+color_r2              = 0.8,0.4,0.0,0.8
+range                 = 10
+range_r2              = 10
+
+[glowstick_definition_red]:glowstick_definition
+color                 = 0.4,0.1,0.0,0.8
+color_r2              = 0.4,0.1,0.0,0.8
+range                 = 24
+range_r2              = 24
+
+[glowstick_definition_blue]:glowstick_definition
+color                 = 0.0,0.6,1.0,0.8
+color_r2              = 0.0,0.6,1.0,0.8
+range                 = 8
+range_r2              = 8
+
+; ---------------------------------------------------------------------------------------------------------------
+; Брошенный химсвет: висячая лампа с физикой. Модель, цвет, яркость, дальность и кость света скрипт пишет в пакет спавна
+; (stpk_utils.set_lamp_data): движок не читает свет лампы из секции. Пишется в сейв; заряд горящих химсветов хранит
+; аддон (save_state, ключ gwd_glowsticks). Подобрать - клавиша «Использовать», глядя на химсвет.
+; ---------------------------------------------------------------------------------------------------------------
+[lights_glowstick]
+GroupControlSection   = spawn_group
+$spawn                = "physics\lights_glowstick"
+class                 = SO_HLAMP
+visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow
+script_binding        = gwd_glowsticks_lamp.init

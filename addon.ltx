@@ -1,0 +1,25 @@
+; Манифест аддона. Тот же файл кладётся в корень пакета (zip) каждой версии.
+; Формат и поля: wiki/doc/plugins/manifest.md. Комментарий - от ";" или "//" до конца строки.
+; План аддона: plans/addons_gwd_wave/spec.md (А23, папка воркспейса plans).
+;
+; gwd_glowsticks - химические источники света (химсветы): порт аддона Glowsticks для Anomaly (Lucy, Blackgrowl) со всеми
+; ресурсами. Химсвет - устройство слота детектора (класс D_FLALIT, CFlashlight движка GW): светит из левой руки, бросается
+; удержанием «Использовать», на земле - лампа с физикой. Файлы базы не заменяет. Нужен движок с классом CFlashlight;
+; Plugin API не правится.
+
+[addon]
+id       = gwd_glowsticks         ; = имя репо: a-z 0-9 _, до 64 символов; префикс gwd_ - аддоны команды
+version  = 0.2.0                  ; MAJOR.MINOR.PATCH; релиз этой версии - тег v0.2.0
+type     = script                 ; content | graphics | audio | script | ui | localization | library | location
+api_min  = 0.1.0                  ; версия API аддонов, под которую написан КОД аддона
+; depends      =                  ; зависимостей нет
+; load_after   =
+
+; Опасные возможности Lua-кода. Аддону они не нужны.
+[capabilities]
+; fs_write
+; ffi
+; os_exec
+
+[lua]                             ; Lua-часть, которую движок запускает сам
+entry = gwd_glowsticks_main       ; gamedata\scripts\gwd_glowsticks_main.script: on_register_classes(ctx), on_load(ctx), on_game_start(), on_unload(ctx)
