@@ -83,6 +83,9 @@ gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow_blue
 ; папки к моделям рук), анимации предмета - dev_detector_1_hud_animation.omf. Варианты _fast / _quick / zoom_hide_fast
 ; нужны, потому что движок зовёт их сам (CCustomDetector::GetToggleAnmName); без них показ не завершился бы.
 ; fire_bone - кость, из которой светит химсвет в руке (кости lid в моделях нет).
+; glowstick_move / glowstick_sprint пересобраны аддоном: поза химсвета плюс покачивание левой руки из анимаций фонарика
+; GW (barry_flashlight_walk/sprint_hands); в оригинале рука при ходьбе и беге почти не двигалась. Скорости - как у
+; детекторов GW (1.15 и 1.4).
 ; ---------------------------------------------------------------------------------------------------------------
 [device_glowstick_hud_base]:detector_base_hud
 attach_place_idx      = 1
@@ -112,9 +115,9 @@ anm_hide_fast         = glowstick_holster, holster
 anm_hide_quick        = glowstick_holster, holster
 anm_hide_fast_quick   = glowstick_holster, holster
 anm_idle              = glowstick_idle, idle
-anm_idle_moving       = glowstick_move, move
+anm_idle_moving       = glowstick_move, move, 1.15
 anm_idle_moving_crouch = glowstick_move, move
-anm_idle_sprint       = glowstick_sprint, sprint
+anm_idle_sprint       = glowstick_sprint, sprint, 1.4
 anm_zoom_show         = glowstick_zoom_draw, draw
 anm_zoom_hide         = glowstick_zoom_holster, holster
 anm_zoom_hide_fast    = glowstick_zoom_holster, holster, 2
@@ -137,9 +140,9 @@ anm_hide_fast_16x9            = glowstick_holster, holster
 anm_hide_quick_16x9           = glowstick_holster, holster
 anm_hide_fast_quick_16x9      = glowstick_holster, holster
 anm_idle_16x9                 = glowstick_idle, idle
-anm_idle_moving_16x9          = glowstick_move, move
+anm_idle_moving_16x9          = glowstick_move, move, 1.15
 anm_idle_moving_crouch_16x9   = glowstick_move, move
-anm_idle_sprint_16x9          = glowstick_sprint, sprint
+anm_idle_sprint_16x9          = glowstick_sprint, sprint, 1.4
 anm_zoom_show_16x9            = glowstick_zoom_draw, draw
 anm_zoom_hide_16x9            = glowstick_zoom_holster, holster
 anm_zoom_hide_fast_16x9       = glowstick_zoom_holster, holster, 2
