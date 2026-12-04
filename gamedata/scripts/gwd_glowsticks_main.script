@@ -32,8 +32,8 @@ local DRAIN_MS = 1000
 -- CHUDState::eIdle of the engine: a glowstick is thrown only from it; the throw animation is played in this state too
 -- (the engine does not start the idle animation over it while it runs)
 local HUD_IDLE = 1
--- The lamp is spawned this long before the end of the throw animation, ms
-local SPAWN_BEFORE_END_MS = 200
+-- The lamp leaves the hand at this part of the throw animation (its speed is set in the ltx, the moment keeps its frame)
+local THROW_RELEASE_AT = 0.92
 -- The next glowstick is drawn this long after it went into the slot, ms
 local DRAW_DELAY_MS = 300
 -- A just spawned object is waited for online: every RETRY_MS, at most RETRY_MAX times
@@ -330,7 +330,7 @@ local function throw_spawn(id)
   end
   if spawn_lamp(item, true) then
     release_id(id)
-    later(SPAWN_BEFORE_END_MS + DRAW_DELAY_MS, equip_next, t.sec)
+    later(t.rest + DRAW_DELAY_MS, equip_next, t.sec)
   end
   return nil
 end
@@ -342,8 +342,9 @@ local function start_throw(det)
     return
   end
   local id = det:id()
-  throw = {id = id, sec = det:section()}
-  later(math.max(0, tm - SPAWN_BEFORE_END_MS), throw_spawn, id)
+  local release = math.floor(tm * THROW_RELEASE_AT)
+  throw = {id = id, sec = det:section(), rest = tm - release}
+  later(release, throw_spawn, id)
 end
 
 local function throw_bind()

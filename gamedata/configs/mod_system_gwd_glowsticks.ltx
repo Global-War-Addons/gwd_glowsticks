@@ -124,8 +124,8 @@ anm_zoom_out          = glowstick_idle, idle
 anm_throw_start       = glowstick_throw_start, idle
 anm_throw             = glowstick_throw_idle, idle
 anm_throw_end         = glowstick_throw_end, idle
-; бросок самого химсвета (скрипт аддона) и пустая рука после него
-anm_throw_stick       = glowstick_throw, idle
+; бросок самого химсвета (скрипт аддона) и пустая рука после него; бросок ускорен в 6 раз (в оригинале ~2.4 с, сейчас ~0.4 с)
+anm_throw_stick       = glowstick_throw, idle, 6.0
 anm_throw_hide        = glowstick_throw_hide, idle
 ; широкий экран: левая рука (attach_place_idx = 1) ищет анимации с суффиксом _16x9
 anm_show_16x9                 = glowstick_draw, draw
@@ -149,7 +149,7 @@ anm_zoom_out_16x9             = glowstick_idle, idle
 anm_throw_start_16x9          = glowstick_throw_start, idle
 anm_throw_16x9                = glowstick_throw_idle, idle
 anm_throw_end_16x9            = glowstick_throw_end, idle
-anm_throw_stick_16x9          = glowstick_throw, idle
+anm_throw_stick_16x9          = glowstick_throw, idle, 6.0
 anm_throw_hide_16x9           = glowstick_throw_hide, idle
 
 [device_glowstick_hud_orange]:device_glowstick_hud
