@@ -2,12 +2,12 @@
 -- for Anomaly (script - Lucy, assets - Blackgrowl, the models - Dead Air, the HD model - Briggs, the icons - Cr3pis).
 --
 -- What the player gets:
---   * four glowsticks (device_glowstick - green, _orange, _red, _blue): devices of the detector slot (class D_FLALIT,
+--   * four glowsticks (gwd_glowsticks_green, _orange, _red, _blue): devices of the detector slot (class D_FLALIT,
 --     CFlashlight of the engine). The detector key takes a glowstick into the left hand, it lights the way from there
 --     (the light of the engine, fire_bone of its HUD section). The charge is the condition of the item: power_drain of
 --     the section per second while the glowstick is in the hand or lies on the ground;
 --   * a hold of the "use" key (or "weapon function", the option throw_func) for HOLD_MS throws the glowstick in the
---     hand: the animation anm_throw_stick, near its end a hanging lamp lights_glowstick with physics is spawned at the
+--     hand: the animation anm_throw_stick, near its end a hanging lamp gwd_glowsticks_lamp with physics is spawned at the
 --     eyes and pushed along the view and the item goes at once (so a save in between cannot keep both); then the next
 --     glowstick of the same color (or any other) is put into the slot and drawn;
 --   * a glowstick dropped from the inventory becomes such a lamp too (without the push);
@@ -54,7 +54,7 @@ local PICK_X0, PICK_X1, PICK_Y0, PICK_Y1 = 350, 750, 250, 500
 local DRAW_WITH_SLOT = {[1] = true, [2] = true, [6] = true}
 
 -- Loot of the dead: the colors by community (the original tables), the chance by rank
-local G, O, R, B = "device_glowstick", "device_glowstick_orange", "device_glowstick_red", "device_glowstick_blue"
+local G, O, R, B = unpack(common.STICK_SECTIONS)
 local LOOT = {
   bandit = {O, G}, dolg = {R}, ecolog = {O, G, R}, freedom = {G}, killer = {B, O, G}, army = {R, O, B},
   monolith = {B}, greh = {O}, stalker = {B, O, R, G}, zombied = {O, B, R, G}, csky = {B, O, R, G}, isg = {G},
@@ -65,6 +65,15 @@ local RANK_CHANCE = {
   legend = 0.1
 }
 local DEFAULT_RANK_CHANCE = 0.1
+
+-- Saves from 1.0.0 keep the original item and lamp sections. Leave other addons' variants alone.
+local legacy_sticks = {
+  device_glowstick = G, device_glowstick_orange = O, device_glowstick_red = R, device_glowstick_blue = B
+}
+
+local function stick_section(sec)
+  return legacy_sticks[sec] or sec
+end
 
 -- The burning (and the dead, not yet gone) lamps: [lamp id] = {sec = section of the glowstick, cond = charge}. Saved
 local lamps = {}
@@ -203,7 +212,7 @@ local function spawn_lamp(item, thrown)
   data.main_range = ini:r_float_ex(light, "range_r2") or 12
   stpk_utils.set_lamp_data(data, se)
 
-  lamps[se.id] = {sec = sec, cond = cond}
+  lamps[se.id] = {sec = stick_section(sec), cond = cond}
   later(0, push_lamp, {id = se.id, force = thrown and common.opt("throw_force") * 1000 or DROP_FORCE, tries = 0})
   return se.id
 end
@@ -300,7 +309,7 @@ local function equip_next(sec)
   local same, other
   actor:iterate_inventory(function(owner, item)
     if item and common.is_stick(item:section()) and common.is_lit(item:section(), item:condition()) then
-      if item:section() == sec then
+      if stick_section(item:section()) == stick_section(sec) then
         same = item
         return true
       end
@@ -409,7 +418,8 @@ local function try_pickup()
     return false
   end
   for _, obj in ipairs(level.objects_in_radius(actor:position(), PICKUP_RADIUS, -1)) do
-    local rec = obj:section() == common.LAMP_SECTION and lamps[obj:id()]
+    local section = obj:section()
+    local rec = (section == common.LAMP_SECTION or section == "lights_glowstick") and lamps[obj:id()]
     local lamp = rec and obj:get_hanging_lamp()
     if lamp and lamp:is_on() then
       local p = game.world2ui(obj:position())
@@ -543,7 +553,7 @@ local function load_state(m_data)
   if type(d) == "table" and type(d.lamps) == "table" then
     for id, rec in pairs(d.lamps) do
       if type(rec) == "table" and type(rec.sec) == "string" then
-        lamps[id] = {sec = rec.sec, cond = tonumber(rec.cond) or common.DEAD_CONDITION}
+        lamps[id] = {sec = stick_section(rec.sec), cond = tonumber(rec.cond) or common.DEAD_CONDITION}
       end
     end
   end

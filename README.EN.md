@@ -10,8 +10,8 @@ engine the class is not registered and the glowsticks do not work.
 
 ## How to play
 
-- **A glowstick** (`device_glowstick` - green, `device_glowstick_orange`, `device_glowstick_red`,
-  `device_glowstick_blue`) is a device of the detector slot. The detector key takes it into the left hand, it lights
+- **A glowstick** (`gwd_glowsticks_green` - green, `gwd_glowsticks_orange`, `gwd_glowsticks_red`,
+  `gwd_glowsticks_blue`) is a device of the detector slot. The detector key takes it into the left hand, it lights
   everything around (with a pistol or a knife in the right hand and while aiming too).
 - **The charge** is the condition of the item: it goes down while the glowstick is in the hand or lies on the ground
   (green ~20 real minutes, orange ~50, red ~60, cyan ~30). The colors differ in range and brightness too.
@@ -21,7 +21,8 @@ engine the class is not registered and the glowsticks do not work.
 - **Pick up** a burning glowstick: "Use" looking at it up close - it comes back with the charge it has left.
 - A dead glowstick vanishes after `despawn_sec` seconds (120 by default). A shot breaks a glowstick on the ground.
 - **Where to get:** technicians, killed stalkers (the chance by rank, the color by community), stashes.
-- **Saves:** thrown glowsticks are saved with their charge.
+- **Saves:** thrown glowsticks are saved with their charge. The aliases in `gwd_glowsticks/legacy_1_0.ltx` keep
+  items and lamps from 1.0.0 saves available.
 - For testing: the console command `gwd_glowsticks_give` - one glowstick of every color.
 
 ## Settings (the "Glowsticks" tab)
@@ -33,7 +34,7 @@ engine the class is not registered and the glowsticks do not work.
 
 See README.md (Russian): the engine class `CFlashlight` (a detector that lights from `fire_bone` while shown), the
 class registration in `on_register_classes`, the hands animations in `meshes\globalwar_weapons\wpn_hand_animations`, a
-thrown glowstick as a hanging lamp `lights_glowstick` with physics and the binder `gwd_glowsticks_lamp`, the shader
+thrown glowstick as a hanging lamp `gwd_glowsticks_lamp` with physics and the binder `gwd_glowsticks_lamp`, the shader
 `models\selflight_glowstick` for every render.
 
 ## Differences from the original

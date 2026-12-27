@@ -6,19 +6,19 @@
 ; регистрирует gwd_glowsticks_main.on_register_classes). Берётся в левую руку клавишей детектора, светит из руки, пока
 ; у него есть заряд (состояние предмета выше power_critical). Заряд тратится скриптом: power_drain за секунду, пока
 ; химсвет в руке или лежит на земле. Бросок - удержание клавиши «Использовать» (или «Функция оружия», опция).
-; Брошенный химсвет - висячая лампа lights_glowstick (SO_HLAMP) с физикой и светом нужного цвета.
+; Брошенный химсвет - висячая лампа gwd_glowsticks_lamp (SO_HLAMP) с физикой и светом нужного цвета.
 ;
-; Ключи света (секции glowstick_definition*): color / color_r2 (R,G,B,A; 1 = 255), range / range_r2 (м), type
+; Ключи света (секции gwd_glowsticks_light_*): color / color_r2 (R,G,B,A; 1 = 255), range / range_r2 (м), type
 ; (1 - точечный), omni_* - слабый свет вокруг руки, glow_* - ореол, volumetric* - объёмный свет. hud_mode - нет.
 
-[device_glowstick]:identity_immunities
+[gwd_glowsticks_green]:identity_immunities
 GroupControlSection   = spawn_group
 $spawn                = "devices\device_glowstick"
 class                 = D_FLALIT
 cform                 = skeleton
 visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow
 inv_icon              = ui_icon_equipment\items\device_glowstick
-hud                   = device_glowstick_hud
+hud                   = gwd_glowsticks_hud_green
 slot                  = 8
 animation_slot        = 7
 default_to_ruck       = false
@@ -35,17 +35,17 @@ inv_grid_x            = 0
 inv_grid_y            = 0
 snd_draw              = device\glowstick_draw
 snd_holster           = device\glowstick_holster
-light_section         = glowstick_definition
+light_section         = gwd_glowsticks_light_green
 power_critical        = 0.012
 power_drain           = 0.00083 ; за секунду: ~20 минут света
 gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow
 gs_lamp_bone          = light_bone_2
 
-[device_glowstick_orange]:device_glowstick
+[gwd_glowsticks_orange]:gwd_glowsticks_green
 visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow_orange
 inv_icon              = ui_icon_equipment\items\device_glowstick_orange
-hud                   = device_glowstick_hud_orange
-light_section         = glowstick_definition_orange
+hud                   = gwd_glowsticks_hud_orange
+light_section         = gwd_glowsticks_light_orange
 inv_name              = st_device_glowstick_orange
 inv_name_short        = st_device_glowstick_orange
 description           = st_device_glowstick_orange_descr
@@ -53,11 +53,11 @@ cost                  = 2000
 power_drain           = 0.00033 ; ~50 минут
 gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow_orange
 
-[device_glowstick_red]:device_glowstick
+[gwd_glowsticks_red]:gwd_glowsticks_green
 visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow_red
 inv_icon              = ui_icon_equipment\items\device_glowstick_red
-hud                   = device_glowstick_hud_red
-light_section         = glowstick_definition_red
+hud                   = gwd_glowsticks_hud_red
+light_section         = gwd_glowsticks_light_red
 inv_name              = st_device_glowstick_red
 inv_name_short        = st_device_glowstick_red
 description           = st_device_glowstick_red_descr
@@ -65,11 +65,11 @@ cost                  = 2400
 power_drain           = 0.000277 ; ~60 минут
 gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow_red
 
-[device_glowstick_blue]:device_glowstick
+[gwd_glowsticks_blue]:gwd_glowsticks_green
 visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow_blue
 inv_icon              = ui_icon_equipment\items\device_glowstick_blue
-hud                   = device_glowstick_hud_blue
-light_section         = glowstick_definition_blue
+hud                   = gwd_glowsticks_hud_blue
+light_section         = gwd_glowsticks_light_blue
 inv_name              = st_device_glowstick_blue
 inv_name_short        = st_device_glowstick_blue
 description           = st_device_glowstick_blue_descr
@@ -87,7 +87,7 @@ gs_lamp_visual        = dynamics\devices\dev_glowstick\dev_glowstick_glow_blue
 ; GW (barry_flashlight_walk/sprint_hands); в оригинале рука при ходьбе и беге почти не двигалась. Скорости - как у
 ; детекторов GW (1.15 и 1.4).
 ; ---------------------------------------------------------------------------------------------------------------
-[device_glowstick_hud_base]:detector_base_hud
+[gwd_glowsticks_hud_base]:detector_base_hud
 attach_place_idx      = 1
 item_position         = -0.092,0.032,-0.04
 item_orientation      = 155,14.25,10
@@ -100,7 +100,7 @@ aim_hud_offset_pos_16x9 = -0.275, 0.07, -0.05
 aim_hud_offset_rot    = 0.0005, 0.09, -0.015
 aim_hud_offset_rot_16x9 = 0.0005, 0.09, -0.015
 
-[device_glowstick_hud]:device_glowstick_hud_base
+[gwd_glowsticks_hud_green]:gwd_glowsticks_hud_base
 item_visual           = dynamics\devices\dev_glowstick\dev_glowstick_hud
 fire_point            = 0,0,0.05
 fire_point2           = 0,0,0
@@ -155,19 +155,19 @@ anm_throw_end_16x9            = glowstick_throw_end, idle
 anm_throw_stick_16x9          = glowstick_throw, idle, 6.0
 anm_throw_hide_16x9           = glowstick_throw_hide, idle
 
-[device_glowstick_hud_orange]:device_glowstick_hud
+[gwd_glowsticks_hud_orange]:gwd_glowsticks_hud_green
 item_visual           = dynamics\devices\dev_glowstick\dev_glowstick_hud_orange
 
-[device_glowstick_hud_red]:device_glowstick_hud
+[gwd_glowsticks_hud_red]:gwd_glowsticks_hud_green
 item_visual           = dynamics\devices\dev_glowstick\dev_glowstick_hud_red
 
-[device_glowstick_hud_blue]:device_glowstick_hud
+[gwd_glowsticks_hud_blue]:gwd_glowsticks_hud_green
 item_visual           = dynamics\devices\dev_glowstick\dev_glowstick_hud_blue
 
 ; ---------------------------------------------------------------------------------------------------------------
 ; Свет химсвета (в руке - CFlashlight, на земле - пакет лампы, см. gwd_glowsticks_main)
 ; ---------------------------------------------------------------------------------------------------------------
-[glowstick_definition]
+[gwd_glowsticks_light_green]
 type                  = 1
 range                 = 15
 range_r2              = 15
@@ -186,19 +186,19 @@ omni_color_r2         = 0.55,0.5,0.55,0.1
 glow_texture          = glow\empty
 glow_radius           = 0.2
 
-[glowstick_definition_orange]:glowstick_definition
+[gwd_glowsticks_light_orange]:gwd_glowsticks_light_green
 color                 = 1.0,0.55,0.05,0.8
 color_r2              = 1.0,0.55,0.05,0.8
 range                 = 13
 range_r2              = 13
 
-[glowstick_definition_red]:glowstick_definition
+[gwd_glowsticks_light_red]:gwd_glowsticks_light_green
 color                 = 0.55,0.15,0.0,0.8
 color_r2              = 0.55,0.15,0.0,0.8
 range                 = 28
 range_r2              = 28
 
-[glowstick_definition_blue]:glowstick_definition
+[gwd_glowsticks_light_blue]:gwd_glowsticks_light_green
 color                 = 0.0,0.75,1.0,0.8
 color_r2              = 0.0,0.75,1.0,0.8
 range                 = 10
@@ -209,9 +209,12 @@ range_r2              = 10
 ; (stpk_utils.set_lamp_data): движок не читает свет лампы из секции. Пишется в сейв; заряд горящих химсветов хранит
 ; аддон (save_state, ключ gwd_glowsticks). Подобрать - клавиша «Использовать», глядя на химсвет.
 ; ---------------------------------------------------------------------------------------------------------------
-[lights_glowstick]
+[gwd_glowsticks_lamp]
 GroupControlSection   = spawn_group
 $spawn                = "physics\lights_glowstick"
 class                 = SO_HLAMP
 visual                = dynamics\devices\dev_glowstick\dev_glowstick_glow
 script_binding        = gwd_glowsticks_lamp.init
+
+; Object sections from 1.0.0 saves.
+#include "gwd_glowsticks\legacy_1_0.ltx"

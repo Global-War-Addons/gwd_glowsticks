@@ -1,4 +1,4 @@
--- gwd_glowsticks_lamp - the binder of a thrown / dropped glowstick (the hanging lamp lights_glowstick, key script_binding
+-- gwd_glowsticks_lamp - the binder of a thrown / dropped glowstick (the hanging lamp gwd_glowsticks_lamp, key script_binding
 -- of its section). The logic lives in gwd_glowsticks_main (lamp_first_update / lamp_tick): the binder only calls it.
 -- Once a second: a burning glowstick loses power_drain of its section, a dead one goes out and vanishes after the time
 -- of the option despawn_sec. The lamp has no state of its own in the save: the addon keeps the charge (save_state).
